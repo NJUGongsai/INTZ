@@ -1,10 +1,16 @@
 """pytest 公共 fixtures。"""
 import sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
+
+# Mock langchain_openai（未安装），使 intent_parser 等模块可导入
+for _mod in ("langchain_openai",):
+    if _mod not in sys.modules:
+        sys.modules[_mod] = MagicMock()
 
 import pytest
 

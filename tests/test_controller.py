@@ -1,17 +1,4 @@
 """Controller 测试 — 意图分发逻辑。"""
-import sys
-from pathlib import Path
-from unittest.mock import MagicMock
-
-# Mock heavy transitive deps so we can import controller without langchain/crewai
-for mod_name in ("langchain_openai", "langchain_core", "langchain_core.messages",
-                 "langchain_core.prompts", "langchain", "crewai", "crewai.tools"):
-    sys.modules.setdefault(mod_name, MagicMock())
-
-_root = str(Path(__file__).resolve().parent.parent)
-if _root not in sys.path:
-    sys.path.insert(0, _root)
-
 import pytest
 from src.intent_parser import UserIntent
 
