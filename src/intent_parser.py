@@ -114,6 +114,11 @@ def parse_intent(
         return UserIntent(intent="run", confidence=0.95, run_limit=limit,
                           response=f"好的，将运行前 {limit} 行仿真。")
 
+    # 快捷匹配：optimize
+    if lower in ("优化参数", "推荐参数", "参数优化"):
+        return UserIntent(intent="optimize", confidence=0.95,
+                          response="好的，将分析仿真结果并推荐优化参数。")
+
     # ── 正则匹配层（<10ms）──
     # modify_and_run（必须在 modify 之前匹配）
     m = re.search(r"(DO_sat|IMLR|CSTR4|CSTR3|CSTR2|Carbon|CSTR|DO|溶解氧|内循环|碳源|后缺氧池|厌氧池|缺氧池|好氧池).*?[改成设]+\s*(\d+\.?\d*).*再跑", lower, re.IGNORECASE)
@@ -145,6 +150,12 @@ def parse_intent(
         return UserIntent(intent="explain", confidence=0.95,
                           query_text=m.group(1).strip(),
                           response=f"好的，为您解释 {m.group(1).strip()}。")
+
+    # optimize（参数优化）
+    m = re.search(r"(优化|推荐|改进).*(参数|方案)", lower)
+    if m:
+        return UserIntent(intent="optimize", confidence=0.95,
+                          response="好的，将分析仿真结果并推荐优化参数。")
 
     # LLM 解析
     prompt = _build_prompt(user_input, current_params, last_stats)

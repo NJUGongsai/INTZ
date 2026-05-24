@@ -121,8 +121,10 @@ def run_simulation_crew(
         )
         registry = AgentRegistry()
         registry.register("report", OutputAgent)
+        from src.agents.diagnosis_agent import DiagnosisAgent
+        registry.register("diagnosis", DiagnosisAgent)
         executor = PipelineExecutor(registry, memory)
-        exec_result = executor.execute(["report"])
+        exec_result = executor.execute(["report", "diagnosis"])
 
         analysis_text = memory.agent_outputs.get("report", {}).get("output", "")
         if not analysis_text:

@@ -66,6 +66,7 @@ class Controller:
             "modify": self._handle_modify,
             "run": self._handle_run,
             "modify_and_run": self._handle_run,
+            "optimize": self._handle_optimize,
         }
         return handlers.get(intent, self._handle_unknown)
 
@@ -180,6 +181,53 @@ class Controller:
             print(f"  [完成] 耗时 {result.execution_time:.1f}s | {result.success_count}/{result.total} 成功")
         else:
             print(f"  ❌ 失败: {result.error_message}")
+
+    def _handle_optimize(self, intent: UserIntent):
+        if not self.session.last_stats:
+            print("  ⚠️ 暂无仿真结果，请先运行仿真")
+            return
+
+        from src.memory_store import MemoryStore
+        from src.agent_registry import AgentRegistry
+        from src.pipeline_executor import PipelineExecutor
+        from src.agents.optimizer_agent import OptimizerAgent
+
+        memory = MemoryStore(
+            sim_results=[],
+            save_data=self.session.last_stats,
+            current_params=self.session.get_params_snapshot(),
+        )
+        registry = AgentRegistry()
+        registry.register("optimizer", OptimizerAgent)
+        executor = PipelineExecutor(registry, memory)
+        exec_result = executor.execute(["optimizer"])
+
+        output = memory.agent_outputs.get("optimizer", {})
+        if output.get("status") == "success":
+            import json
+            try:
+                result = json.loads(output["output"])
+                recs = result.get("recommendations", [])
+                if not recs:
+                    print("  当前参数已是最优，无需调整。")
+                    return
+                print(f"\n  [参数优化 Agent] 推荐方案：")
+                for i, rec in enumerate(recs):
+                    params_str = ", ".join(f"{k}={v}" for k, v in rec["params"].items())
+                    print(f"    方案 {i+1}: {params_str}（{rec.get('reason', '')}）")
+
+                confirm = input("  🔵 是否应用方案 1？(y/n): ").strip().lower()
+                if confirm == "y":
+                    errors = self.session.apply_params(recs[0]["params"])
+                    if errors:
+                        for err in errors:
+                            print(f"  ❌ {err}")
+                    else:
+                        print(f"  ✅ 参数已应用: {self.session.format_params_display()}")
+            except (json.JSONDecodeError, KeyError):
+                print(f"  ⚠️ 优化结果解析失败: {output.get('output', '')[:200]}")
+        else:
+            print(f"  ❌ 参数优化失败: {output.get('error', '未知错误')}")
 
     @staticmethod
     def _print_banner():
