@@ -189,4 +189,11 @@ class SumoScheduler:
         self._scheduler.cleanup()
 
 
-sumo = SumoScheduler()
+_sumo_instance = None
+
+def get_sumo() -> SumoScheduler:
+    """获取 SUMO 调度器单例，首次调用时加载 DLL。"""
+    global _sumo_instance
+    if _sumo_instance is None:
+        _sumo_instance = SumoScheduler()
+    return _sumo_instance

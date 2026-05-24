@@ -3,6 +3,7 @@ import time
 import json
 import threading
 from pathlib import Path
+from typing import Callable
 from pydantic import BaseModel, Field
 from crewai.tools import BaseTool
 
@@ -15,7 +16,7 @@ _sim_done_event = threading.Event()
 
 
 def _data_callback(job, data):
-    jd = ds.sumo.getJobData(job)
+    jd = ds.get_sumo().getJobData(job)
     for key, sumo_key in [
         ("t", "Sumo__Time"), ("Q_Inf", "Sumo__Plant__Influent__Q"),
         ("Q_Eff", "Sumo__Plant__Effluent__Q"), ("Q_IMLR", "Sumo__Plant__Pipe9__Q"),
@@ -35,13 +36,13 @@ def _data_callback(job, data):
 
 
 def _msg_callback(job, msg):
-    jd = ds.sumo.getJobData(job)
-    if ds.sumo.isSimFinishedMsg(msg):
+    jd = ds.get_sumo().getJobData(job)
+    if ds.get_sumo().isSimFinishedMsg(msg):
         jd["wait_for_save"] = True
-        ds.sumo.sendCommand(job, "save tmp_state.xml;")
+        ds.get_sumo().sendCommand(job, "save tmp_state.xml;")
     if jd.get("wait_for_save") and msg.startswith("530045"):
         jd["wait_for_save"] = False
-        ds.sumo.finish(job)
+        ds.get_sumo().finish(job)
         _sim_done_event.set()
 
 
@@ -53,7 +54,7 @@ def _run_one_episode(model, init_file, state_file, Q_inf, COD, TKN, DO, IMLR, Ca
             "kLa_CSTR", "kLa_CSTR2", "kLa_CSTR3", "kLa_CSTR4", "OPEXplant_d"]
 
     _sim_done_event.clear()
-    ds.sumo.schedule(
+    ds.get_sumo().schedule(
         model,
         commands=[
             f"execute {init_file}", f"load {state_file}", "maptoic",
@@ -79,12 +80,12 @@ def _run_one_episode(model, init_file, state_file, Q_inf, COD, TKN, DO, IMLR, Ca
             "Sumo__Plant__CSTR2__SNOx", "Sumo__Plant__CSTR3__kLaGO2",
             "Sumo__Plant__CSTR4__kLaGO2",
         ],
-        jobData={k: [] for k in keys} | {"wait_for_save": False, ds.sumo.persistent: True},
+        jobData={k: [] for k in keys} | {"wait_for_save": False, ds.get_sumo().persistent: True},
     )
     # 使用 Event 替代 busy-wait，减少 CPU 空转
     _sim_done_event.wait(timeout=300)
 
-    for jd in ds.sumo.jobData.values():
+    for jd in ds.get_sumo().jobData.values():
         vals = {k: jd[k][-1] for k in keys}
         break
 
@@ -95,7 +96,7 @@ def _run_one_episode(model, init_file, state_file, Q_inf, COD, TKN, DO, IMLR, Ca
         vals["kLa_CSTR"], vals["kLa_CSTR2"], vals["kLa_CSTR3"], vals["kLa_CSTR4"],
         do_sat, v_cstr, v_cstr2, v_cstr3, v_cstr4,
     )
-    ds.sumo.cleanup()
+    ds.get_sumo().cleanup()
     return {**vals, **metrics}
 
 
@@ -118,11 +119,12 @@ class RunSimulationTool(BaseTool):
     def run(data: list[dict], runtime_dir: str,
             do: float = 2.0, imlr: float = 34560, carbon: float = 0.0,
             do_sat: float = 9.458, v_cstr: float = 750,
-            v_cstr2: float = 1500, v_cstr3: float = 3000, v_cstr4: float = 1500) -> list[dict]:
+            v_cstr2: float = 1500, v_cstr3: float = 3000, v_cstr4: float = 1500,
+            progress_callback: Callable[[int, int, str], None] | None = None) -> list[dict]:
         """执行仿真，返回结果 list[dict]。可被 orchestrator 直接调用。"""
-        ds.sumo.setParallelJobs(1)
-        ds.sumo.message_callback = _msg_callback
-        ds.sumo.datacomm_callback = _data_callback
+        ds.get_sumo().setParallelJobs(1)
+        ds.get_sumo().message_callback = _msg_callback
+        ds.get_sumo().datacomm_callback = _data_callback
 
         original_cwd = os.getcwd()
         os.chdir(runtime_dir)
@@ -164,6 +166,10 @@ class RunSimulationTool(BaseTool):
 
                 if os.path.exists("tmp_state.xml"):
                     os.replace("tmp_state.xml", "episode_initial_state.xml")
+
+                if progress_callback:
+                    status = "成功" if results[-1]["Status"] == "success" else f"失败: {results[-1].get('Error', '')}"
+                    progress_callback(i + 1, len(data), status)
 
             return results
         finally:

@@ -85,10 +85,14 @@ def run_simulation_crew(
         # ── Stage 3: 执行仿真 ──
         print(f"[Stage 3/4] 执行批量仿真 ({len(records)} episodes)...")
         t0 = time.time()
+        def _sim_progress(current: int, total: int, status: str):
+            print(f"  [{current}/{total}] {status}")
+
         sim_results = RunSimulationTool.run(
             records, sc.runtime_dir,
             sc.do_fixed, sc.imlr_fixed, sc.carbon_fixed,
             sc.do_sat, sc.v_cstr, sc.v_cstr2, sc.v_cstr3, sc.v_cstr4,
+            progress_callback=_sim_progress,
         )
         recorder.save_stage("simulation", 3, {"episodes": sim_results}, time.time() - t0)
         success = sum(1 for r in sim_results if r.get("Status") == "success")
