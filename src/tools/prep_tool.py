@@ -1,12 +1,7 @@
 import shutil
-import sys
 from pathlib import Path
 from pydantic import BaseModel, Field
 from crewai.tools import BaseTool
-
-_DYNAMITA_DIR = str(Path(__file__).resolve().parent.parent.parent / "dynamita")
-if _DYNAMITA_DIR not in sys.path:
-    sys.path.insert(0, _DYNAMITA_DIR)
 
 import dynamita.tool as dtool
 
@@ -23,6 +18,14 @@ class PrepareSumoEnvTool(BaseTool):
     args_schema: type[BaseModel] = PrepareEnvInput
 
     def _run(self, model_path: str, initial_state: str, runtime_dir: str) -> str:
+        result = self.prepare(model_path, initial_state, runtime_dir)
+        if result is None:
+            return "环境就绪"
+        return result
+
+    @staticmethod
+    def prepare(model_path: str, initial_state: str, runtime_dir: str) -> str | None:
+        """准备 SUMO 环境，返回错误字符串或 None（成功）。"""
         runtime = Path(runtime_dir)
         runtime.mkdir(parents=True, exist_ok=True)
         model = Path(model_path)
@@ -38,4 +41,4 @@ class PrepareSumoEnvTool(BaseTool):
         dtool.extract_parameters_from_project(str(model), str(runtime), str(init_path), "")
         runtime_state = runtime / "episode_initial_state.xml"
         shutil.copyfile(str(state), str(runtime_state))
-        return f"环境就绪: DLL={dll_path}, init={init_path}, state={runtime_state}"
+        return None

@@ -7,3 +7,4 @@ memory/runs/
 sumocore*.log
 .venv/
 venv/
+.DS_Store

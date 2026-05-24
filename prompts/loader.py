@@ -6,6 +6,12 @@ PROMPTS_DIR = Path(__file__).parent
 AGENTS_DIR = PROMPTS_DIR / "agents"
 
 
+def load_yaml(path: Path) -> Dict[str, Any]:
+    """加载任意 YAML 文件。"""
+    with open(path, "r", encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
 def load_agent_prompt(agent_name: str) -> Dict[str, Any]:
     if not agent_name.endswith("_agent"):
         agent_name = f"{agent_name}_agent"

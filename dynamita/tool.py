@@ -2,8 +2,8 @@ import os
 import zipfile
 import xml.etree.ElementTree as ET
 import datetime
-import threading
 import random
+import tempfile
 
 msec = 1
 sec  = 1000 * msec
@@ -55,7 +55,7 @@ def convert_to_data(s: str):
         return result
     try:
         return int(s)
-    except:
+    except ValueError:
         try:
             return float(s)
         except ValueError:
@@ -96,7 +96,7 @@ def write_sumocore_script(file_name: str, data: dict):
             try:
                 if x == int(x):
                     x = int(x)
-            except:
+            except (ValueError, TypeError):
                 pass
             file1.write(f'set {y} {x};\n')
 
@@ -183,12 +183,7 @@ def create_array(begin, end = None, step = None, count = None, includeEnd = True
     assert False, "create_array reached the end"
 
 def create_temp_folder(base : str):
-    characters = 'asdfghjklQWERTYuiop123456789'
-    folder = ''.join(random.choice(characters) for _ in range(8))
-    folder = os.path.join(base, folder)
-    if not os.path.exists(folder):
-        os.makedirs(folder)
-
+    folder = tempfile.mkdtemp(dir=base)
     return folder
 
 def extract_dll_from_project(project : str, path_to : str):
@@ -214,7 +209,7 @@ def extract_parameters_from_project(project : str, tsvdir : str, script_to : str
         while True:
             line = p.readline().strip()
             if not line:
-                break;
+                break
             if line == "[CONSTANT INPUT]":
                 mode = 0
             elif line == "[DYNAMIC INPUT]":
@@ -261,7 +256,7 @@ def _convert_file(source_file, dest_ext, source_chr, dest_chr):
         while True:
             line = src.readline()
             if not line:
-                break;
+                break
             dest.write(line.replace(source_chr, dest_chr))
 
     return dest_file
@@ -276,14 +271,14 @@ def get_install_location(version):
             aKey = winreg.OpenKey(aReg, aKey)
             val = winreg.QueryValueEx(aKey, "INST")
             return val[0]
-        except:
+        except Exception:
             aKey = "SOFTWARE\\Dynamita\\" + version +"\\PATHS"
             aReg = winreg.ConnectRegistry(None,winreg.HKEY_LOCAL_MACHINE)
             try:
                 aKey = winreg.OpenKey(aReg, aKey)
                 val = winreg.QueryValueEx(aKey, "INST")
                 return val[0]
-            except:
+            except Exception:
                 return "" 
     else:
         return ""

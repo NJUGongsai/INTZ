@@ -1,16 +1,6 @@
 from crewai import Task
 
 
-def create_output_task(agent, tool_input: str) -> Task:
-    return Task(
-        description=(
-            f"使用 save_results 工具保存仿真结果为 Excel 和 CSV：\n{tool_input}"
-        ),
-        expected_output="保存结果 JSON：包含 xlsx/csv 路径、统计摘要、达标率",
-        agent=agent,
-    )
-
-
 def create_analysis_task(agent, stats_json: str) -> Task:
     return Task(
         description=(

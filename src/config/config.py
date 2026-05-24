@@ -17,6 +17,15 @@ class LLMConfig:
 
 
 @dataclass
+class ComplianceThresholds:
+    """出水达标阈值（mg/L）"""
+    TCOD_MAX: float = 40.0
+    SNHX_MAX: float = 3.0
+    TN_MAX: float = 15.0
+    SNOX_MIN: float = 1.0
+
+
+@dataclass
 class SumoConfig:
     model_path: str = str(PROJECT_ROOT / "assets" / "model" / "AA'OA'.sumo")
     initial_state: str = str(PROJECT_ROOT / "assets" / "initial_state" / "episode_initial_state.xml")
@@ -32,6 +41,7 @@ class SumoConfig:
     v_cstr2: float = 1500
     v_cstr3: float = 3000
     v_cstr4: float = 1500
+    compliance: ComplianceThresholds = field(default_factory=ComplianceThresholds)
 
 
 @dataclass

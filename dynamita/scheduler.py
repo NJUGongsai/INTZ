@@ -19,7 +19,7 @@ class SumoScheduler:
         try:
             self._load_sumo(sumoPath)
             self.loading_status = "OK"
-        except:
+        except Exception:
             self.loading_status = "ERROR"
             print("Scheduler: Unable to load Dynamita DTT, are you sure you installed it?")
             raise Exception("DTT not found")
@@ -47,14 +47,14 @@ class SumoScheduler:
                     aKey = winreg.OpenKey(aReg, aKey)
                     val = winreg.QueryValueEx(aKey, "INST")
                     return val[0]
-                except:
+                except Exception:
                     aKey = "SOFTWARE\\Dynamita\\" + self.version +"\\PATHS"
                     aReg = winreg.ConnectRegistry(None,winreg.HKEY_CURRENT_USER)
                     try:
                         aKey = winreg.OpenKey(aReg, aKey)
                         val = winreg.QueryValueEx(aKey, "INST")
                         return val[0]
-                    except:
+                    except Exception:
                         return ""
 
             if sumoPath == "":
@@ -116,7 +116,7 @@ class SumoScheduler:
                 self.message_callback(job, msg.decode('utf8'))
                 end = time.time()
                 self.time_in_msg += end - start
-            return 0;
+            return 0
 
 
         CALLBACKFUNC = CFUNCTYPE(c_int, c_int, c_char_p)
@@ -129,12 +129,12 @@ class SumoScheduler:
         self._scheduler.register_datacomm_callback(self.c_datacomm_callback)
 
 
-    def schedule (self, model, commands, variables, blockDatacomm=False, jobData=None):
+    def schedule(self, model, commands, variables, blockDatacomm=False, jobData=None):
         varstr = "|".join(variables)
-        id = self._scheduler.schedule(model.encode("utf8"), (";".join(commands)).encode("utf8"), varstr.encode("utf8"), int(blockDatacomm))
-        self.jobData[id] = jobData
+        job_id = self._scheduler.schedule(model.encode("utf8"), (";".join(commands)).encode("utf8"), varstr.encode("utf8"), int(blockDatacomm))
+        self.jobData[job_id] = jobData
         self.scheduledJobs = self._scheduler.getScheduledJobs()
-        return id
+        return job_id
 
     def setParallelJobs(self, jobs):
         self._scheduler.setParallelJobs(jobs)

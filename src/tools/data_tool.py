@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from pydantic import BaseModel, Field
 from crewai.tools import BaseTool
@@ -14,6 +15,14 @@ class ReadInfluentDataTool(BaseTool):
     args_schema: type[BaseModel] = ReadInfluentInput
 
     def _run(self, path: str) -> str:
+        result = self.read(path)
+        if isinstance(result, str):
+            return result
+        return json.dumps(result, ensure_ascii=False, default=str)
+
+    @staticmethod
+    def read(path: str) -> dict | str:
+        """读取 Excel，返回 {summary, data} dict 或错误字符串。"""
         p = Path(path)
         if not p.exists():
             return f"错误: 文件不存在 {p}"
@@ -30,5 +39,4 @@ class ReadInfluentDataTool(BaseTool):
             "flow_range": f"{df['Influent Flow Rate (m3/d)'].min():.0f} - {df['Influent Flow Rate (m3/d)'].max():.0f}",
             "cod_range": f"{df['Influent COD (mg/L)'].min():.1f} - {df['Influent COD (mg/L)'].max():.1f}",
         }
-        import json
-        return json.dumps({"summary": summary, "data": records}, ensure_ascii=False, default=str)
+        return {"summary": summary, "data": records}

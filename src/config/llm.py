@@ -1,13 +1,7 @@
-import os
 from typing import Optional
 from langchain_openai import ChatOpenAI
 
 from .config import config
-
-
-def _attach_crewai_timeout(llm: ChatOpenAI, seconds: int) -> ChatOpenAI:
-    object.__setattr__(llm, "timeout", float(seconds))
-    return llm
 
 
 def get_llm(
@@ -16,12 +10,10 @@ def get_llm(
     max_tokens: Optional[int] = None,
 ) -> ChatOpenAI:
     cfg = config.llm
-    model_name = model or cfg.model
-
     kwargs = dict(
-        model=model_name,
+        model=model or cfg.model,
         temperature=temperature if temperature is not None else cfg.temperature,
-        max_tokens=max_tokens or cfg.max_tokens,
+        max_tokens=max_tokens if max_tokens is not None else cfg.max_tokens,
         request_timeout=180,
         max_retries=3,
     )
@@ -31,5 +23,4 @@ def get_llm(
     if cfg.base_url:
         kwargs["base_url"] = cfg.base_url
 
-    llm = ChatOpenAI(**kwargs)
-    return _attach_crewai_timeout(llm, 180)
+    return ChatOpenAI(**kwargs)

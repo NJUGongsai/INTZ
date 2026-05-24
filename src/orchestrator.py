@@ -11,15 +11,9 @@
 
 import json
 import time
-import sys
 from pathlib import Path
-from typing import Dict, Any, Optional
-from dataclasses import dataclass, field
-from datetime import datetime
-
-PROJECT_ROOT = Path(__file__).parent.parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+from typing import Optional
+from dataclasses import dataclass
 
 from crewai import Crew
 from src.config.config import config
@@ -29,7 +23,7 @@ from src.tools.data_tool import ReadInfluentDataTool
 from src.tools.prep_tool import PrepareSumoEnvTool
 from src.tools.sim_tool import RunSimulationTool
 from src.tools.output_tool import SaveResultsTool
-from src.tasks.output_task import create_output_task, create_analysis_task
+from src.tasks.output_task import create_analysis_task
 from src.memory.run_recorder import RunRecorder
 
 
@@ -54,23 +48,21 @@ def run_simulation_crew(
     verbose: bool = False,
 ) -> OrchestratorResult:
     start_time = time.time()
-    cfg = config
-    sc = cfg.sumo
+    sc = config.sumo
 
     excel_path = input_excel or sc.input_excel
     recorder = RunRecorder(memory_dir=sc.memory_dir, workflow_type="simulation")
 
-    print(f"[SUMO 仿真智能体] 开始运行")
+    print("[SUMO 仿真智能体] 开始运行")
 
     try:
         # ── Stage 1: 读取进水数据 ──
-        print(f"[Stage 1/4] 读取进水数据...")
+        print("[Stage 1/4] 读取进水数据...")
         t0 = time.time()
-        data_tool = ReadInfluentDataTool()
-        data_result = data_tool._run(excel_path)
-        if data_result.startswith("错误"):
+        data_result = ReadInfluentDataTool.read(excel_path)
+        if isinstance(data_result, str):
             raise RuntimeError(data_result)
-        data_json = json.loads(data_result)
+        data_json = data_result
         records = data_json["data"]
         if limit:
             records = records[start_row:start_row + limit]
@@ -82,45 +74,35 @@ def run_simulation_crew(
         print(f"  读取完成: {len(records)} 行数据")
 
         # ── Stage 2: 准备 SUMO 环境 ──
-        print(f"[Stage 2/4] 准备 SUMO 环境...")
+        print("[Stage 2/4] 准备 SUMO 环境...")
         t0 = time.time()
-        prep_tool = PrepareSumoEnvTool()
-        prep_result = prep_tool._run(sc.model_path, sc.initial_state, sc.runtime_dir)
-        if prep_result.startswith("错误"):
-            raise RuntimeError(prep_result)
-        recorder.save_stage("prep", 2, {"result": prep_result}, time.time() - t0)
-        print(f"  环境就绪")
+        prep_err = PrepareSumoEnvTool.prepare(sc.model_path, sc.initial_state, sc.runtime_dir)
+        if prep_err:
+            raise RuntimeError(prep_err)
+        recorder.save_stage("prep", 2, {"result": "环境就绪"}, time.time() - t0)
+        print("  环境就绪")
 
         # ── Stage 3: 执行仿真 ──
         print(f"[Stage 3/4] 执行批量仿真 ({len(records)} episodes)...")
         t0 = time.time()
-        sim_tool = RunSimulationTool()
-        sim_result = sim_tool._run(
-            json.dumps(records, ensure_ascii=False, default=str),
-            sc.runtime_dir,
+        sim_results = RunSimulationTool.run(
+            records, sc.runtime_dir,
             sc.do_fixed, sc.imlr_fixed, sc.carbon_fixed,
             sc.do_sat, sc.v_cstr, sc.v_cstr2, sc.v_cstr3, sc.v_cstr4,
         )
-        sim_results = json.loads(sim_result)
         recorder.save_stage("simulation", 3, {"episodes": sim_results}, time.time() - t0)
         success = sum(1 for r in sim_results if r.get("Status") == "success")
         print(f"  仿真完成: {success}/{len(sim_results)} 成功")
 
         # ── Stage 4: 保存结果 + LLM 分析 ──
-        print(f"[Stage 4/4] 保存结果并生成分析报告...")
+        print("[Stage 4/4] 保存结果并生成分析报告...")
         t0 = time.time()
 
         # 4a. 保存 Excel/CSV（直接调用工具，确保文件生成）
-        save_tool = SaveResultsTool()
-        save_result = save_tool._run(
-            json.dumps(sim_results, ensure_ascii=False, default=str),
-            sc.output_dir,
-        )
-        save_data = json.loads(save_result)
+        save_data = SaveResultsTool.save(sim_results, sc.output_dir)
 
         # 4b. LLM 生成分析报告（Crew）
-        # 将统计数据和异常 episode 详情一起传给 LLM
-        analysis_input = save_result
+        analysis_input = json.dumps(save_data, ensure_ascii=False, default=str)
         llm = get_llm()
         output_agent = OutputAgent(llm=llm)
         analysis_task = create_analysis_task(output_agent.agent, analysis_input)

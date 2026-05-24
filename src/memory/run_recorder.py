@@ -2,7 +2,7 @@ import os
 import json
 from pathlib import Path
 from datetime import datetime
-from typing import Dict, Any, Optional, List
+from typing import Any
 from dataclasses import dataclass, field
 
 
@@ -11,8 +11,8 @@ class RunMetadata:
     run_id: str
     created_at: str
     workflow_type: str = "simulation"
-    stages_completed: List[str] = field(default_factory=list)
-    final_status: Dict[str, Any] = field(default_factory=dict)
+    stages_completed: list[str] = field(default_factory=list)
+    final_status: dict[str, Any] = field(default_factory=dict)
 
 
 class RunRecorder:
@@ -22,9 +22,9 @@ class RunRecorder:
         self.run_dir.mkdir(parents=True, exist_ok=True)
         self.metadata = RunMetadata(run_id=run_id, created_at=datetime.now().isoformat(),
                                      workflow_type=workflow_type)
-        self._stages: Dict[str, Dict[str, Any]] = {}
+        self._stages: dict[str, dict[str, Any]] = {}
 
-    def save_stage(self, stage_name: str, stage_num: int, output: Dict[str, Any],
+    def save_stage(self, stage_name: str, stage_num: int, output: dict[str, Any],
                    duration_seconds: float = 0):
         self._stages[stage_name] = {
             "stage_num": stage_num,
@@ -45,7 +45,7 @@ class RunRecorder:
             f.write(json.dumps(output, ensure_ascii=False, indent=2, default=str)[:8000])
             f.write("\n```\n")
 
-    def set_final_status(self, status: Dict[str, Any]):
+    def set_final_status(self, status: dict[str, Any]):
         self.metadata.final_status = status
 
     def finalize(self) -> str:
@@ -78,15 +78,21 @@ class RunRecorder:
 
     def _update_index(self):
         index_path = Path(self.run_dir).parent.parent / "RUNS_INDEX.json"
-        entries = []
-        if index_path.exists():
-            with open(index_path, "r", encoding="utf-8") as f:
-                entries = json.load(f)
-        entries.append({
-            "run_id": self.metadata.run_id,
-            "created_at": self.metadata.created_at,
-            "path": str(self.run_dir),
-            "stages": self.metadata.stages_completed,
-        })
-        with open(index_path, "w", encoding="utf-8") as f:
-            json.dump(entries, f, ensure_ascii=False, indent=2, default=str)
+        try:
+            entries = []
+            if index_path.exists():
+                with open(index_path, "r", encoding="utf-8") as f:
+                    entries = json.load(f)
+            entries.append({
+                "run_id": self.metadata.run_id,
+                "created_at": self.metadata.created_at,
+                "path": str(self.run_dir),
+                "stages": self.metadata.stages_completed,
+            })
+            # 原子写入：先写临时文件再 rename，避免并发写入损坏
+            tmp_path = index_path.with_suffix(".tmp")
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(entries, f, ensure_ascii=False, indent=2, default=str)
+            tmp_path.replace(index_path)
+        except OSError:
+            pass  # 并发写入竞争时静默跳过
