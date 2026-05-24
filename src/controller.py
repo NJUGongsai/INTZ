@@ -1,4 +1,10 @@
-"""Controller 模块 — 交互循环 + 意图分发。"""
+"""Controller 模块 — 交互循环 + 意图分发。
+
+Agent 框架组件由 orchestrator.py 内部使用：
+  - MemoryStore   (src/memory_store.py)   — Agent 间共享数据存储
+  - AgentRegistry (src/agent_registry.py)  — Agent 工厂注册与发现
+  - PipelineExecutor (src/pipeline_executor.py) — 动态编排执行（重试+跳过）
+"""
 
 import json
 from typing import Callable

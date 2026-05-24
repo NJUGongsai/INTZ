@@ -142,17 +142,22 @@ python main.py
 
 `memory/runs/RUN_xxx/` 下保存每阶段的 JSON + Markdown 记录和汇总报告。
 
-## Agent
+## Agent 框架
 
-当前已实现 **1 个** Agent（OutputAgent），规划共 **5 个** Agent：
+Phase 2 完成的多 Agent 编排框架：
 
-| Agent | 状态 | 说明 |
-|-------|------|------|
-| OutputAgent | ✅ 已实现 | 分析报告生成 |
-| ParameterOptimizer |   规划 | 参数优化建议 |
-| AnomalyDiagnoser |   规划 | 异常诊断分析 |
-| BatchComparator |   规划 | 批量对比报告 |
-| SmartScheduler |   规划 | 智能调度建议 |
+| 组件 | 文件 | 说明 |
+|------|------|------|
+| MemoryStore | `src/memory_store.py` | Agent 间共享数据存储 |
+| AgentRegistry | `src/agent_registry.py` | Agent 工厂注册与发现 |
+| PipelineExecutor | `src/pipeline_executor.py` | 动态编排执行（重试+跳过） |
+| OutputAgent | `src/agents/output_agent.py` | 分析报告生成（已注册） |
+
+**Phase 3 规划的新 Agent：**
+- 参数优化 Agent — 基于历史结果推荐参数组合
+- 异常诊断 Agent — 仿真失败/超标时自动诊断
+- 批量对比 Agent — 多组参数仿真对比报告
+- 智能调度 Agent — 自动选择仿真行数和参数范围
 
 ## 项目结构
 
@@ -170,6 +175,9 @@ ZNT2/
 │   ├── session.py                  # SessionContext + 参数校验
 │   ├── orchestrator.py             # 4 阶段编排
 │   ├── intent_parser.py            # 正则优先 + LLM 兜底意图识别
+│   ├── memory_store.py             # Agent 间共享数据存储
+│   ├── agent_registry.py           # Agent 工厂注册与发现
+│   ├── pipeline_executor.py        # 动态编排执行（重试+跳过）
 │   ├── config/
 │   │   ├── config.py               # Config（支持 config.yaml + 环境变量）
 │   │   └── llm.py                  # ChatOpenAI 工厂
@@ -223,10 +231,12 @@ pytest tests/ -v
 - 仿真进度回调
 - 测试套件
 
-### Phase 2: Agent 框架升级
-- CrewAI 多 Agent 编排器
-- Agent 间通信协议
-- Agent 错误恢复
+### Phase 2: Agent 框架升级 ✅
+- MemoryStore — Agent 间共享数据存储
+- AgentRegistry — Agent 工厂注册与发现
+- PipelineExecutor — 动态编排执行（重试+跳过）
+- OutputAgent 注册到 PipelineExecutor
+- Orchestrator 重构（Stage 4 使用 PipelineExecutor）
 
 ### Phase 3: 新 Agent 实现
 - 参数优化 Agent
