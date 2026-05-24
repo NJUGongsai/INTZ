@@ -1,0 +1,193 @@
+"""Controller 模块 — 交互循环 + 意图分发。"""
+
+import json
+from typing import Callable
+
+from src.session import SessionContext
+from src.intent_parser import parse_intent, UserIntent
+from src.orchestrator import run_simulation_crew
+from src.config.config import config
+
+
+class Controller:
+    """交互式仿真控制器。"""
+
+    def __init__(self):
+        self.session = SessionContext()
+
+    def run(self):
+        """主交互循环。"""
+        self._print_banner()
+        print(f"  当前参数: {self.session.format_params_display()}")
+
+        while True:
+            try:
+                user_input = input("\n🔵 请输入请求: ").strip()
+                if not user_input:
+                    continue
+
+                intent = self._parse(user_input)
+                handler = self._get_handler(intent.intent)
+                handler(intent)
+
+            except KeyboardInterrupt:
+                print("\n\n  👋 用户中断，退出程序")
+                break
+            except SystemExit:
+                break
+            except Exception as e:
+                print(f"\n  ❌ 错误: {e}")
+
+    def _parse(self, user_input: str) -> UserIntent:
+        """解析用户输入。@ 前缀自动注入上下文。"""
+        if user_input.startswith("@") and self.session.last_stats:
+            enhanced = (
+                f"基于上次仿真结果的追问。\n"
+                f"上次仿真统计：{json.dumps(self.session.last_stats, ensure_ascii=False, default=str)[:800]}\n"
+                f"上次输入：{self.session.last_input}\n"
+                f"用户追问：{user_input[1:].strip()}"
+            )
+            return parse_intent(enhanced, self.session.current_params, self.session.last_stats)
+        return parse_intent(user_input, self.session.current_params, self.session.last_stats)
+
+    def _get_handler(self, intent: str) -> Callable:
+        handlers = {
+            "quit": self._handle_quit,
+            "show_config": self._handle_show_config,
+            "unknown": self._handle_unknown,
+            "explain": self._handle_explain,
+            "query": self._handle_query,
+            "modify": self._handle_modify,
+            "run": self._handle_run,
+            "modify_and_run": self._handle_run,
+        }
+        return handlers.get(intent, self._handle_unknown)
+
+    def _handle_quit(self, intent: UserIntent):
+        print("  👋 再见！")
+        raise SystemExit(0)
+
+    def _handle_show_config(self, intent: UserIntent):
+        print(f"  当前参数: {self.session.format_params_display()}")
+
+    def _handle_unknown(self, intent: UserIntent):
+        print(f"  ⚠️ {intent.response}")
+
+    def _handle_explain(self, intent: UserIntent):
+        from src.config.llm import get_llm
+        llm = get_llm()
+        resp = llm.invoke(
+            f"你是污水处理仿真专家。用户问：{intent.query_text}\n"
+            f"请简洁回答（不超过200字）。"
+        )
+        answer = resp.content if hasattr(resp, "content") else str(resp)
+        print(f"\n  {answer}")
+
+    def _handle_query(self, intent: UserIntent):
+        if not self.session.last_stats:
+            print("  ⚠️ 暂无仿真结果，请先运行仿真")
+            return
+        from src.config.llm import get_llm
+        llm = get_llm()
+        stats_str = json.dumps(self.session.last_stats, ensure_ascii=False, default=str)
+        raw_str = self.session.last_results_json[:3000]
+        resp = llm.invoke(
+            f"你是污水处理仿真数据分析专家。\n\n"
+            f"仿真统计摘要：{stats_str}\n\n"
+            f"仿真原始数据（前3000字符）：{raw_str}\n\n"
+            f"用户问题：{intent.query_text}\n\n"
+            f"请基于以上数据简洁回答（不超过300字）。"
+        )
+        answer = resp.content if hasattr(resp, "content") else str(resp)
+        print(f"\n  {answer}")
+
+    def _handle_modify(self, intent: UserIntent):
+        if not intent.params_to_modify:
+            print(f"  ⚠️ {intent.response}")
+            return
+        old_params = self.session.get_params_snapshot()
+        errors = self.session.apply_params(intent.params_to_modify)
+        if errors:
+            for err in errors:
+                print(f"  ❌ {err}")
+            return
+        for k, v in intent.params_to_modify.items():
+            if k in old_params and old_params[k] != v:
+                print(f"  ⚙️  参数已更新: {k}: {old_params[k]} → {v}")
+        print(f"  当前参数: {self.session.format_params_display()}")
+
+    def _handle_run(self, intent: UserIntent):
+        if intent.params_to_modify:
+            errors = self.session.apply_params(intent.params_to_modify)
+            if errors:
+                for err in errors:
+                    print(f"  ❌ {err}")
+                return
+            for k, v in intent.params_to_modify.items():
+                print(f"  ⚙️  参数已更新: {k} → {v}")
+
+        print(f"\n  {intent.response}")
+        print()
+
+        result = run_simulation_crew(
+            input_excel=config.sumo.input_excel,
+            limit=intent.run_limit,
+            start_row=intent.run_start_row,
+        )
+
+        if result.success:
+            self.session.last_result = result
+            self.session.last_input = intent.response
+
+            try:
+                import pandas as pd
+                from pathlib import Path
+                csv_files = list(Path(result.csv_path).parent.glob("simulation_results.csv"))
+                if csv_files:
+                    df = pd.read_csv(csv_files[0])
+                    self.session.last_results_json = df.to_json(orient="records", force_ascii=False)
+            except Exception:
+                pass
+
+            try:
+                from pathlib import Path
+                run_dirs = sorted(Path(config.sumo.memory_dir).joinpath("runs").glob("RUN_*"), reverse=True)
+                if run_dirs:
+                    output_json = run_dirs[0] / "4_output.json"
+                    if output_json.exists():
+                        with open(output_json, "r", encoding="utf-8") as f:
+                            stage_data = json.load(f)
+                        save_result = stage_data.get("output", {}).get("save_result", {})
+                        self.session.last_stats = {
+                            "total": save_result.get("total", 0),
+                            "success": save_result.get("success", 0),
+                            "failed": save_result.get("failed", 0),
+                            "statistics": save_result.get("statistics", {}),
+                            "compliance": save_result.get("compliance", {}),
+                        }
+            except Exception:
+                pass
+
+            print(f"  ✅ Excel: {result.xlsx_path}")
+            print(f"  ✅ CSV:   {result.csv_path}")
+            print(f"  ✅ 报告:  {result.analysis_report_path}")
+            print(f"  [完成] 耗时 {result.execution_time:.1f}s | {result.success_count}/{result.total} 成功")
+        else:
+            print(f"  ❌ 失败: {result.error_message}")
+
+    @staticmethod
+    def _print_banner():
+        print("\n" + "=" * 60)
+        print("  SUMO 仿真智能体 — AAOA 工艺动态仿真系统")
+        print("  基于 CrewAI 多智能体框架")
+        print("=" * 60)
+        print("\n  支持的功能：")
+        print("    • 运行仿真: '跑前10行仿真' / '运行全部'")
+        print("    • 修改参数: 'DO改成2.5' / 'CSTR3体积改成4000'")
+        print("    • 修改并运行: 'DO改成2.5再跑一次'")
+        print("    • 查询结果: '哪些episode超标了' / '平均EQI是多少'")
+        print("    • 追问上下文: '@在pH=2条件下达标吗'（@前缀带上下文）")
+        print("    • 解释概念: '解释一下EQI指标'")
+        print("    • 查看配置: '当前参数是什么'")
+        print("    • 退出: 'quit' / '退出'")
+        print("-" * 60)
