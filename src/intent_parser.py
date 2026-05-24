@@ -114,6 +114,38 @@ def parse_intent(
         return UserIntent(intent="run", confidence=0.95, run_limit=limit,
                           response=f"好的，将运行前 {limit} 行仿真。")
 
+    # ── 正则匹配层（<10ms）──
+    # modify_and_run（必须在 modify 之前匹配）
+    m = re.search(r"(DO_sat|IMLR|CSTR4|CSTR3|CSTR2|Carbon|CSTR|DO|溶解氧|内循环|碳源|后缺氧池|厌氧池|缺氧池|好氧池).*?[改成设]+\s*(\d+\.?\d*).*再跑", lower, re.IGNORECASE)
+    if m:
+        param_key = PARAM_ALIASES.get(m.group(1), m.group(1))
+        value = float(m.group(2))
+        return UserIntent(intent="modify_and_run", confidence=0.95,
+                          params_to_modify={param_key: value},
+                          response=f"好的，将 {param_key} 改为 {value}，然后运行仿真。")
+
+    # modify（单参数）
+    m = re.search(r"(DO_sat|IMLR|CSTR4|CSTR3|CSTR2|Carbon|CSTR|DO|溶解氧|内循环|碳源|后缺氧池|厌氧池|缺氧池|好氧池).*?[改成设]+\s*(\d+\.?\d*)", lower, re.IGNORECASE)
+    if m:
+        param_key = PARAM_ALIASES.get(m.group(1), m.group(1))
+        value = float(m.group(2))
+        return UserIntent(intent="modify", confidence=0.95,
+                          params_to_modify={param_key: value},
+                          response=f"好的，将 {param_key} 改为 {value}。")
+
+    # query（@ 前缀）
+    if user_input.startswith("@"):
+        return UserIntent(intent="query", confidence=0.95,
+                          query_text=user_input[1:].strip(),
+                          response="让我查看仿真结果。")
+
+    # explain
+    m = re.search(r"解释(.+)", user_input)
+    if m:
+        return UserIntent(intent="explain", confidence=0.95,
+                          query_text=m.group(1).strip(),
+                          response=f"好的，为您解释 {m.group(1).strip()}。")
+
     # LLM 解析
     prompt = _build_prompt(user_input, current_params, last_stats)
     llm = get_llm(temperature=0.1, max_tokens=512)
