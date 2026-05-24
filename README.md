@@ -104,6 +104,7 @@ python main.py
 | @追问 | "@出水COD达标率是多少"（带入上次结果上下文） |
 | 解释概念 | "解释一下EQI指标" |
 | 查看配置 | "当前参数是什么" |
+| 参数优化 | "优化参数"、"推荐参数"、"怎么提高达标率" |
 | 退出 | "quit"、"退出" |
 
 ## 可修改参数
@@ -144,20 +145,15 @@ python main.py
 
 ## Agent 框架
 
-Phase 2 完成的多 Agent 编排框架：
+多 Agent 编排框架（CrewAI）：
 
-| 组件 | 文件 | 说明 |
-|------|------|------|
-| MemoryStore | `src/memory_store.py` | Agent 间共享数据存储 |
-| AgentRegistry | `src/agent_registry.py` | Agent 工厂注册与发现 |
-| PipelineExecutor | `src/pipeline_executor.py` | 动态编排执行（重试+跳过） |
-| OutputAgent | `src/agents/output_agent.py` | 分析报告生成（已注册） |
-
-**Phase 3 规划的新 Agent：**
-- 参数优化 Agent — 基于历史结果推荐参数组合
-- 异常诊断 Agent — 仿真失败/超标时自动诊断
-- 批量对比 Agent — 多组参数仿真对比报告
-- 智能调度 Agent — 自动选择仿真行数和参数范围
+| Agent | 状态 | 触发方式 |
+|-------|------|---------|
+| OutputAgent | ✅ | 仿真后自动 |
+| DiagnosisAgent | ✅ | 仿真后自动 |
+| OptimizerAgent | ✅ | 用户请求（"优化参数"） |
+| 批量对比 Agent | 规划中 | — |
+| 智能调度 Agent | 规划中 | — |
 
 ## 项目结构
 
@@ -238,8 +234,10 @@ pytest tests/ -v
 - OutputAgent 注册到 PipelineExecutor
 - Orchestrator 重构（Stage 4 使用 PipelineExecutor）
 
-### Phase 3: 新 Agent 实现
-- 参数优化 Agent
-- 异常诊断 Agent
+### Phase 3 Batch 1: 新 Agent 实现 ✅
+- 异常诊断 Agent（DiagnosisAgent）
+- 参数优化 Agent（OptimizerAgent）
+
+### Phase 3 Batch 2: 规划中
 - 批量对比 Agent
 - 智能调度 Agent
