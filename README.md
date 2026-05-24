@@ -10,6 +10,7 @@
 - **Excel 保证生成** — 仿真结果表格直接由工具生成，不依赖 LLM
 - **分析报告输出为文件** — Markdown 格式，包含达标率、指标汇总、运行建议
 - **终端精简** — 只显示进度行，不打印大量数据
+- **配置外置** — `config.yaml` 集中管理，支持环境变量覆盖
 
 ## 安装
 
@@ -21,6 +22,34 @@ cp .env.example .env    # 填入 API Key
 支持 OpenAI / Anthropic / 本地模型（Ollama），详见 `.env.example`。
 
 前置要求：Dynamita SUMO 24 已安装。
+
+## 配置
+
+系统配置通过 `config.yaml` 外置管理，支持环境变量覆盖。
+
+**优先级**：环境变量 > config.yaml > 代码默认值
+
+```yaml
+# config.yaml 示例
+sumo:
+  model_path: assets/model.mos
+  init_state_path: assets/init_state.xml
+  license_path: assets/license
+
+llm:
+  model: gpt-4o-mini
+  temperature: 0.3
+```
+
+**环境变量覆盖**：
+
+| 环境变量 | 说明 |
+|---------|------|
+| `OPENAI_API_KEY` | OpenAI API Key |
+| `OPENAI_MODEL_NAME` | 模型名称 |
+| `ZNT2_SUMO_MODEL_PATH` | SUMO 模型路径 |
+| `ZNT2_SUMO_INIT_STATE_PATH` | 初始状态路径 |
+| `ZNT2_SUMO_LICENSE_PATH` | License 路径 |
 
 ## 运行
 
@@ -113,27 +142,63 @@ python main.py
 
 `memory/runs/RUN_xxx/` 下保存每阶段的 JSON + Markdown 记录和汇总报告。
 
+## Agent
+
+当前已实现 **1 个** Agent（OutputAgent），规划共 **5 个** Agent：
+
+| Agent | 状态 | 说明 |
+|-------|------|------|
+| OutputAgent | ✅ 已实现 | 分析报告生成 |
+| ParameterOptimizer |   规划 | 参数优化建议 |
+| AnomalyDiagnoser |   规划 | 异常诊断分析 |
+| BatchComparator |   规划 | 批量对比报告 |
+| SmartScheduler |   规划 | 智能调度建议 |
+
 ## 项目结构
 
 ```
-仿真智能体2/
-├── main.py                         # 交互式入口
-├── prompts/agents/*.yaml           # Agent Prompt（YAML）
+ZNT2/
+├── main.py                         # 交互式入口（~35行）
+├── config.yaml                     # 外置配置文件
+├── prompts/
+│   ├── loader.py                   # YAML 加载器
+│   ├── intent_prompt.yaml          # 意图识别 prompt
+│   └── agents/
+│       └── output_agent.yaml       # 输出 Agent prompt
 ├── src/
-│   ├── config/                     # Config + LLM 工厂
-│   ├── agents/                     # BaseAgent + 4 个 Agent
-│   ├── tasks/                      # Pydantic 模型 + 工厂
-│   ├── tools/                      # 4 个 CrewAI BaseTool
-│   ├── memory/run_recorder.py      # 运行记录
+│   ├── controller.py               # 交互循环 + 意图分发
+│   ├── session.py                  # SessionContext + 参数校验
 │   ├── orchestrator.py             # 4 阶段编排
-│   ├── intent_parser.py            # 意图识别
-│   └── utils/metrics.py            # 指标计算
+│   ├── intent_parser.py            # 正则优先 + LLM 兜底意图识别
+│   ├── config/
+│   │   ├── config.py               # Config（支持 config.yaml + 环境变量）
+│   │   └── llm.py                  # ChatOpenAI 工厂
+│   ├── agents/
+│   │   ├── base_agent.py           # BaseAgent 基类
+│   │   └── output_agent.py         # 分析报告 Agent
+│   ├── tasks/
+│   │   └── output_task.py          # 分析报告 Task
+│   ├── tools/
+│   │   ├── data_tool.py            # Excel 读取
+│   │   ├── prep_tool.py            # DLL 解压
+│   │   ├── sim_tool.py             # SUMO 仿真
+│   │   └── output_tool.py          # 结果保存
+│   ├── memory/
+│   │   └── run_recorder.py         # 运行记录
+│   └── utils/
+│       └── metrics.py              # EQI/AE/PE/ME/OCI 计算
 ├── dynamita/                       # SUMO 接口
+├── tests/                          # 测试套件
 ├── assets/                         # 模型 + 初始状态
 ├── data/input/                     # 进水数据
-├── memory/runs/                    # 运行记录（自动）
-├── runtime/                        # 运行时文件（自动）
-└── outputs/                        # 输出结果（自动）
+└── outputs/                        # 输出结果
+```
+
+## 测试
+
+```bash
+pip install pytest
+pytest tests/ -v
 ```
 
 ## 输入数据
@@ -147,3 +212,24 @@ python main.py
 | Influent COD (mg/L) | 进水 COD |
 | Influent SNHx (mg/L) | 进水氨氮 |
 | Influent TKN (mg/L) | 进水总凯氏氮 |
+
+## 路线图
+
+### Phase 1: 架构重构 ✅
+- Controller 模式解耦
+- 配置外置（config.yaml）
+- 参数校验
+- 正则优先意图识别
+- 仿真进度回调
+- 测试套件
+
+### Phase 2: Agent 框架升级
+- CrewAI 多 Agent 编排器
+- Agent 间通信协议
+- Agent 错误恢复
+
+### Phase 3: 新 Agent 实现
+- 参数优化 Agent
+- 异常诊断 Agent
+- 批量对比 Agent
+- 智能调度 Agent
