@@ -67,6 +67,8 @@ class Controller:
             "run": self._handle_run,
             "modify_and_run": self._handle_run,
             "optimize": self._handle_optimize,
+            "batch_compare": self._handle_batch_compare,
+            "scheduler": self._handle_scheduler,
         }
         return handlers.get(intent, self._handle_unknown)
 
@@ -228,6 +230,73 @@ class Controller:
                 print(f"  ⚠️ 优化结果解析失败: {output.get('output', '')[:200]}")
         else:
             print(f"  ❌ 参数优化失败: {output.get('error', '未知错误')}")
+
+    def _handle_batch_compare(self, intent: UserIntent):
+        """批量对比：执行多组参数仿真并生成对比报告。"""
+        from src.memory_store import MemoryStore
+        from src.agent_registry import AgentRegistry
+        from src.pipeline_executor import PipelineExecutor
+        from src.agents.batch_compare_agent import BatchCompareAgent
+        from src.tools.batch_sim_tool import run_batch_simulation
+
+        print("  [批量对比] 执行中...")
+        try:
+            param_groups = [
+                {"DO": max(0.5, self.session.current_params["DO"] - 0.5)},
+                {"DO": self.session.current_params["DO"]},
+                {"DO": min(6.0, self.session.current_params["DO"] + 0.5)},
+            ]
+            batch_results = run_batch_simulation(param_groups, limit=10)
+
+            memory = MemoryStore(
+                save_data={"batch_results": batch_results},
+                current_params=self.session.get_params_snapshot(),
+            )
+            registry = AgentRegistry()
+            registry.register("batch_compare", BatchCompareAgent)
+            executor = PipelineExecutor(registry, memory)
+            exec_result = executor.execute(["batch_compare"])
+
+            output = memory.agent_outputs.get("batch_compare", {})
+            if output.get("status") == "success":
+                print("  ✅ 对比完成，最优方案已记录")
+            else:
+                print(f"  ❌ 对比失败: {output.get('error', '未知')}")
+        except Exception as e:
+            print(f"  ❌ 批量对比失败: {e}")
+
+    def _handle_scheduler(self, intent: UserIntent):
+        """智能调度：分析数据推荐仿真配置。"""
+        from src.memory_store import MemoryStore
+        from src.agent_registry import AgentRegistry
+        from src.pipeline_executor import PipelineExecutor
+        from src.agents.scheduler_agent import SchedulerAgent
+
+        print("  [智能调度] 分析进水数据...")
+        memory = MemoryStore(
+            current_params=self.session.get_params_snapshot(),
+        )
+        registry = AgentRegistry()
+        registry.register("scheduler", SchedulerAgent)
+        executor = PipelineExecutor(registry, memory)
+        exec_result = executor.execute(["scheduler"])
+
+        output = memory.agent_outputs.get("scheduler", {})
+        if output.get("status") == "success":
+            import json
+            try:
+                result = json.loads(output["output"])
+                recs = result.get("recommendations", {})
+                sim_rows = recs.get("sim_rows", "全部")
+                print(f"  推荐: 先跑前 {sim_rows} 行")
+                confirm = input("  🔵 是否按推荐配置运行？(y/n): ").strip().lower()
+                if confirm == "y":
+                    intent.run_limit = sim_rows
+                    self._handle_run(intent)
+            except (json.JSONDecodeError, KeyError):
+                print("  ⚠️ 结果解析失败")
+        else:
+            print(f"  ❌ 调度失败: {output.get('error', '未知')}")
 
     @staticmethod
     def _print_banner():

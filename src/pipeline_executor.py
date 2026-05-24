@@ -92,5 +92,25 @@ class PipelineExecutor:
             crew = Crew(agents=[agent.agent], tasks=[task], verbose=False, memory=False)
             return str(crew.kickoff())
 
+        if step_name == "batch_compare":
+            from src.tasks.batch_compare_task import create_batch_compare_task
+            batch_input = json.dumps({
+                "current_params": self.memory.current_params,
+                "save_data": self.memory.save_data,
+            }, ensure_ascii=False, default=str)
+            task = create_batch_compare_task(agent.agent, batch_input)
+            crew = Crew(agents=[agent.agent], tasks=[task], verbose=False, memory=False)
+            return str(crew.kickoff())
+
+        if step_name == "scheduler":
+            from src.tasks.scheduler_task import create_scheduler_task
+            scheduler_input = json.dumps({
+                "current_params": self.memory.current_params,
+                "save_data": self.memory.save_data,
+            }, ensure_ascii=False, default=str)
+            task = create_scheduler_task(agent.agent, scheduler_input)
+            crew = Crew(agents=[agent.agent], tasks=[task], verbose=False, memory=False)
+            return str(crew.kickoff())
+
         crew = Crew(agents=[agent.agent], tasks=[], verbose=False, memory=False)
         return str(crew.kickoff())

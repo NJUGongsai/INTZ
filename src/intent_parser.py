@@ -119,6 +119,14 @@ def parse_intent(
         return UserIntent(intent="optimize", confidence=0.95,
                           response="好的，将分析仿真结果并推荐优化参数。")
 
+    if lower in ("批量对比", "多组对比", "参数对比"):
+        return UserIntent(intent="batch_compare", confidence=0.95,
+                          response="好的，将执行多组参数仿真对比。")
+
+    if lower in ("推荐配置", "帮我选参数", "智能调度"):
+        return UserIntent(intent="scheduler", confidence=0.95,
+                          response="好的，将分析数据并推荐仿真配置。")
+
     # ── 正则匹配层（<10ms）──
     # modify_and_run（必须在 modify 之前匹配）
     m = re.search(r"(DO_sat|IMLR|CSTR4|CSTR3|CSTR2|Carbon|CSTR|DO|溶解氧|内循环|碳源|后缺氧池|厌氧池|缺氧池|好氧池).*?[改成设]+\s*(\d+\.?\d*).*再跑", lower, re.IGNORECASE)
@@ -156,6 +164,16 @@ def parse_intent(
     if m:
         return UserIntent(intent="optimize", confidence=0.95,
                           response="好的，将分析仿真结果并推荐优化参数。")
+
+    m = re.search(r"(对比|批量).*(参数|仿真)", lower)
+    if m:
+        return UserIntent(intent="batch_compare", confidence=0.95,
+                          response="好的，将执行多组参数仿真对比。")
+
+    m = re.search(r"(推荐|选择).*(配置|参数|仿真行)", lower)
+    if m:
+        return UserIntent(intent="scheduler", confidence=0.95,
+                          response="好的，将分析数据并推荐仿真配置。")
 
     # LLM 解析
     prompt = _build_prompt(user_input, current_params, last_stats)
