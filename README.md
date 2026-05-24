@@ -105,6 +105,8 @@ python main.py
 | 解释概念 | "解释一下EQI指标" |
 | 查看配置 | "当前参数是什么" |
 | 参数优化 | "优化参数"、"推荐参数"、"怎么提高达标率" |
+| 批量对比 | "批量对比"、"多组对比"、"参数对比" |
+| 智能调度 | "推荐配置"、"帮我选参数"、"智能调度" |
 | 退出 | "quit"、"退出" |
 
 ## 可修改参数
@@ -152,8 +154,8 @@ python main.py
 | OutputAgent | ✅ | 仿真后自动 |
 | DiagnosisAgent | ✅ | 仿真后自动 |
 | OptimizerAgent | ✅ | 用户请求（"优化参数"） |
-| 批量对比 Agent | 规划中 | — |
-| 智能调度 Agent | 规划中 | — |
+| BatchCompareAgent | ✅ | 用户请求（"批量对比"） |
+| SchedulerAgent | ✅ | 用户请求（"智能调度"） |
 
 ## 项目结构
 
@@ -238,6 +240,6 @@ pytest tests/ -v
 - 异常诊断 Agent（DiagnosisAgent）
 - 参数优化 Agent（OptimizerAgent）
 
-### Phase 3 Batch 2: 规划中
-- 批量对比 Agent
-- 智能调度 Agent
+### Phase 3 Batch 2: ✅
+- 批量对比 Agent（BatchCompareAgent）
+- 智能调度 Agent（SchedulerAgent）
