@@ -9,22 +9,21 @@
 确定性阶段直接调用工具，仅分析报告阶段使用 LLM Agent。
 """
 
-import json
 import time
 from pathlib import Path
 from typing import Optional
 from dataclasses import dataclass
 
-from crewai import Crew
 from src.config.config import config
-from src.config.llm import get_llm
-from src.agents.output_agent import OutputAgent
 from src.tools.data_tool import ReadInfluentDataTool
 from src.tools.prep_tool import PrepareSumoEnvTool
 from src.tools.sim_tool import RunSimulationTool
 from src.tools.output_tool import SaveResultsTool
-from src.tasks.output_task import create_analysis_task
 from src.memory.run_recorder import RunRecorder
+from src.memory_store import MemoryStore
+from src.agent_registry import AgentRegistry
+from src.pipeline_executor import PipelineExecutor
+from src.agents.output_agent import OutputAgent
 
 
 @dataclass
@@ -105,15 +104,29 @@ def run_simulation_crew(
         # 4a. 保存 Excel/CSV（直接调用工具，确保文件生成）
         save_data = SaveResultsTool.save(sim_results, sc.output_dir)
 
-        # 4b. LLM 生成分析报告（Crew）
-        analysis_input = json.dumps(save_data, ensure_ascii=False, default=str)
-        llm = get_llm()
-        output_agent = OutputAgent(llm=llm)
-        analysis_task = create_analysis_task(output_agent.agent, analysis_input)
-        crew = Crew(agents=[output_agent.agent], tasks=[analysis_task],
-                    verbose=verbose, memory=False)
-        analysis_result = crew.kickoff()
-        analysis_text = str(analysis_result)
+        # 4b. LLM 生成分析报告（MemoryStore + PipelineExecutor）
+        memory = MemoryStore(
+            sim_results=sim_results,
+            save_data=save_data,
+            current_params={
+                "do_fixed": sc.do_fixed,
+                "imlr_fixed": sc.imlr_fixed,
+                "carbon_fixed": sc.carbon_fixed,
+                "do_sat": sc.do_sat,
+                "v_cstr": sc.v_cstr,
+                "v_cstr2": sc.v_cstr2,
+                "v_cstr3": sc.v_cstr3,
+                "v_cstr4": sc.v_cstr4,
+            },
+        )
+        registry = AgentRegistry()
+        registry.register("report", OutputAgent)
+        executor = PipelineExecutor(registry, memory)
+        exec_result = executor.execute(["report"])
+
+        analysis_text = memory.agent_outputs.get("report", {}).get("output", "")
+        if not analysis_text:
+            analysis_text = "# 分析报告生成失败\n\nAgent 执行未返回结果。"
 
         # 保存分析报告
         report_path = Path(save_data["folder"]) / "analysis_report.md"
