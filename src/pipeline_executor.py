@@ -70,5 +70,27 @@ class PipelineExecutor:
             crew = Crew(agents=[agent.agent], tasks=[task], verbose=False, memory=False)
             return str(crew.kickoff())
 
+        if step_name == "diagnosis":
+            from src.tasks.diagnosis_task import create_diagnosis_task
+            diagnosis_input = json.dumps({
+                "save_data": self.memory.save_data,
+                "current_params": self.memory.current_params,
+                "sim_results_count": len(self.memory.sim_results),
+            }, ensure_ascii=False, default=str)
+            task = create_diagnosis_task(agent.agent, diagnosis_input)
+            crew = Crew(agents=[agent.agent], tasks=[task], verbose=False, memory=False)
+            return str(crew.kickoff())
+
+        if step_name == "optimizer":
+            from src.tasks.optimizer_task import create_optimizer_task
+            optimizer_input = json.dumps({
+                "save_data": self.memory.save_data,
+                "current_params": self.memory.current_params,
+                "sim_results_count": len(self.memory.sim_results),
+            }, ensure_ascii=False, default=str)
+            task = create_optimizer_task(agent.agent, optimizer_input)
+            crew = Crew(agents=[agent.agent], tasks=[task], verbose=False, memory=False)
+            return str(crew.kickoff())
+
         crew = Crew(agents=[agent.agent], tasks=[], verbose=False, memory=False)
         return str(crew.kickoff())
